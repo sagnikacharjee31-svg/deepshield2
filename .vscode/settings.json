@@ -1,0 +1,19 @@
+{
+  "liveServer.settings.port": 5500,
+  "liveServer.settings.ignoreFiles": [
+    ".vscode/**",
+    "backend/**",
+    "saved_files/**",
+    "deepshield.db",
+    "deepshield.db-journal",
+    "**/*.py",
+    "**/__pycache__/**",
+    "dataset/**",
+    "dataset_videos/**",
+    "reports/**",
+    ".benchmark_cache.json",
+    "backend/calibration.json",
+    "AUDIT.md",
+    "README.md"
+  ]
+}

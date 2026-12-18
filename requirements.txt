@@ -1,0 +1,9 @@
+fastapi
+uvicorn
+python-multipart
+pillow
+reportlab
+numpy
+opencv-python-headless
+torch
+transformers

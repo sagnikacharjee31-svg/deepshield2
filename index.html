@@ -1,0 +1,151 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DeepShield</title>
+<script src="https://cdn.tailwindcss.com/3.4.17"></script>
+<script src="https://cdn.jsdelivr.net/npm/react@18.3.1/umd/react.production.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/react-dom@18.3.1/umd/react-dom.production.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/prop-types@15.8.1/prop-types.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/recharts@2.12.7/umd/Recharts.js"></script>
+<script>window.react=React</script>
+<script src="https://cdn.jsdelivr.net/npm/lucide-react@0.383.0/dist/umd/lucide-react.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@babel/standalone@7.25.6/babel.min.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=Instrument+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#EEF1F6;--panel:#fff;--ink:#101828;--mute:#5B6478;--line:#E1E6EF;--brand:#3B4BFF;--soft:#E8EAFF;--ok:#0E9F6E;--ok-s:#DDF5EA;--warn:#C27803;--warn-s:#FDF1D8;--bad:#D92D4A;--bad-s:#FCE4E8;--shadow:0 1px 2px rgba(16,24,40,.05),0 12px 32px -12px rgba(30,40,90,.18)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#0C1020;--panel:#151A2E;--ink:#EDF0FA;--mute:#98A1BC;--line:#242B45;--brand:#7B87FF;--soft:#232A5E;--ok:#3DD6A0;--ok-s:#12372E;--warn:#F2B84B;--warn-s:#3a2f12;--bad:#FF6B84;--bad-s:#431a25;--shadow:0 12px 32px -12px rgba(0,0,0,.6);color-scheme:dark}}
+:root[data-theme=dark]{--bg:#0C1020;--panel:#151A2E;--ink:#EDF0FA;--mute:#98A1BC;--line:#242B45;--brand:#7B87FF;--soft:#232A5E;--ok:#3DD6A0;--ok-s:#12372E;--warn:#F2B84B;--warn-s:#3a2f12;--bad:#FF6B84;--bad-s:#431a25;--shadow:0 12px 32px -12px rgba(0,0,0,.6);color-scheme:dark}
+body{font-family:'Instrument Sans',system-ui,sans-serif;background:var(--bg);color:var(--ink);min-height:100vh;font-size:15px;line-height:1.55}
+h1,h2,.logo{font-family:'Bricolage Grotesque','Instrument Sans',sans-serif;letter-spacing:-.02em}
+:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:20px;box-shadow:var(--shadow);padding:22px}
+.mute{color:var(--mute)}.chip{font-size:12.5px;color:var(--mute);background:var(--bg);padding:4px 10px;border-radius:999px}
+.btn,.ghost{display:inline-flex;gap:8px;align-items:center;border-radius:10px;padding:9px 16px;font-weight:600;cursor:pointer}
+.btn{background:var(--brand);color:#fff}.btn:hover{filter:brightness(1.08)}.btn:disabled{opacity:.4;cursor:not-allowed}
+.ghost{background:var(--panel);border:1px solid var(--line);color:var(--ink);font-weight:500}.ghost:hover{border-color:var(--brand)}
+.link{color:var(--brand);font-weight:500;text-decoration:underline}
+.badge{display:inline-flex;align-items:center;gap:8px;padding:5px 12px;border-radius:999px;font-weight:600;font-size:14px}
+.badge i{width:8px;height:8px;border-radius:50%;background:currentColor}
+.track{position:relative;height:14px;border-radius:999px}.pin{position:absolute;top:-6px;width:4px;height:26px;margin-left:-2px;border-radius:3px;background:var(--ink);box-shadow:0 0 0 3px var(--panel);transition:left .9s cubic-bezier(.2,.8,.2,1)}
+.field{display:block;width:100%;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:9px 12px;margin-top:6px;color:var(--ink)}
+.navlink{display:flex;gap:12px;align-items:center;padding:10px 12px;border-radius:10px;color:var(--mute);font-weight:500}.navlink:hover{background:var(--bg);color:var(--ink)}.navlink.on{background:var(--soft);color:var(--brand)}
+.scan{animation:scan 1.6s ease-in-out infinite alternate}@keyframes scan{from{transform:translateX(0)}to{transform:translateX(300%)}}
+@media(prefers-reduced-motion:reduce){.scan{animation:none}.pin{transition:none}}
+th{font-weight:500;color:var(--mute);font-size:13px}td,th{padding:10px 8px}tbody tr{border-top:1px solid var(--line)}
+</style></head>
+<body><div id="root" class="p-8 mute">Loading DeepShield… (an internet connection is needed for the interface libraries)</div>
+<script type="text/babel">
+const {useState,useEffect}=React, R=Recharts, I=LucideReact;
+const HEX={REAL:'#0E9F6E',FAKE:'#D92D4A',INCONCLUSIVE:'#C27803'};
+const TONE={REAL:['ok','Likely authentic'],FAKE:['bad','Likely AI-generated'],INCONCLUSIVE:['warn','Inconclusive']};
+// Backend address: same-origin on port 8000, otherwise the backend on port 8000 of this host (Live Server etc.). Override with window.DEEPSHIELD_API.
+const API=window.DEEPSHIELD_API??(location.port==='8000'?'':'http://'+(location.hostname||'127.0.0.1')+':8000');
+const pct=v=>(v*100).toFixed(1)+'%';
+const defaults={frames:16};   // low/high are only sent if you saved custom limits in Settings; otherwise the backend uses its validated (or default) limits
+const settings=()=>{try{return {...defaults,...JSON.parse(localStorage.ds||'{}')}}catch{return defaults}};
+async function api(url,opts={}){let r;try{r=await fetch(API+url,{...opts,headers:{'X-DeepShield':'1'}})}catch{throw Error('Cannot reach the backend at '+(API||location.origin)+'. Start it with: uvicorn backend.main:app --port 8000')}const d=await r.json().catch(()=>({}));if(!r.ok)throw Error(typeof d.detail==='string'?d.detail:'Request failed ('+r.status+')');return d}
+function useApi(url){const [s,set]=useState({});const load=()=>api(url).then(data=>set({data})).catch(e=>set({error:e.message}));useEffect(()=>{set({});load()},[url]);return {...s,load}}
+const State=({s})=>s.error?<p role="alert" style={{color:'var(--bad)'}}>{s.error}</p>:<p className="mute">Loading…</p>;
+const Badge=({v,full})=>{const [t,l]=TONE[v]||TONE.INCONCLUSIVE;return <span className="badge" style={{background:`var(--${t}-s)`,color:`var(--${t})`}}><i/>{full?l:v}</span>};
+const Title=({children,sub})=><div className="mb-6"><h1 className="text-3xl font-bold">{children}</h1>{sub&&<p className="mute mt-1">{sub}</p>}</div>;
+const Note=()=><div className="card mt-5 flex gap-3 items-center mute text-sm !py-4"><I.Info size={18} color="var(--brand)" className="shrink-0"/>Results are probabilistic. False positives and false negatives happen, so treat a result as a lead to check, not proof.</div>;
+function Meter({p,low,high}){const a=low*100,b=high*100;return <div><div className="flex items-baseline gap-2 mb-3"><b className="text-4xl logo">{pct(p)}</b><span className="mute text-sm">fake score · real {pct(1-p)}</span></div>
+<div className="track" role="img" aria-label={'Fake score '+pct(p)} style={{background:`linear-gradient(90deg,var(--ok) 0 ${a}%,var(--warn) ${a}% ${b}%,var(--bad) ${b}% 100%)`}}><div className="pin" style={{left:Math.min(99.5,Math.max(.5,p*100))+'%'}}/></div>
+<div className="flex justify-between text-xs mute mt-3"><span><b style={{color:'var(--ink)'}}>Real</b><br/>under {a.toFixed(0)}%</span><span className="text-center"><b style={{color:'var(--ink)'}}>Uncertain</b><br/>{a.toFixed(0)}–{b.toFixed(0)}%</span><span className="text-right"><b style={{color:'var(--ink)'}}>Fake</b><br/>over {b.toFixed(0)}%</span></div></div>}
+
+function Landing(){return <div className="grid lg:grid-cols-2 gap-8 items-center py-8 md:py-16"><div>
+<h1 className="text-5xl md:text-6xl font-bold leading-[1.05] mb-5">Check an image before you trust it.</h1>
+<p className="text-lg mute mb-8 max-w-lg">DeepShield scores any image or video for signs of AI generation, using a pretrained model that runs on your own computer.</p>
+<div className="flex gap-3 flex-wrap"><a className="btn" href="#/image"><I.Image size={18}/>Analyse an image</a><a className="ghost" href="#/video"><I.Video size={18}/>Analyse a video</a></div></div>
+<div className="card"><div className="flex justify-between items-center mb-5"><Badge v="REAL" full/><span className="chip">Example result</span></div><Meter p={0.06} low={0.35} high={0.65}/></div></div>}
+
+function Table({rows,onDelete}){if(!rows.length)return <p className="mute">No analyses yet. <a className="link" href="#/image">Upload a file</a> to start.</p>;
+return <div className="overflow-x-auto"><table className="w-full text-left"><thead><tr><th>File</th><th>Uploaded</th><th>Result</th><th>Fake score</th><th></th></tr></thead><tbody>
+{rows.map(a=><tr key={a.id}><td className="max-w-xs"><a className="link break-all" href={'#/report/'+a.id}>{a.name}</a></td><td className="mute">{new Date(a.created).toLocaleString()}</td><td><Badge v={a.verdict}/></td><td>{pct(a.fake_probability)}</td>
+<td>{onDelete&&<button className="mute hover:text-[var(--bad)]" aria-label={'Delete '+a.name} onClick={()=>onDelete(a)}><I.Trash2 size={17}/></button>}</td></tr>)}</tbody></table></div>}
+
+function Dashboard(){const s=useApi('/api/analyses');if(!s.data)return <State s={s}/>;const d=s.data;
+const counts=Object.keys(HEX).map(n=>({name:n,value:d.filter(a=>a.verdict===n).length}));
+const days={};[...d].reverse().forEach(a=>{const k=new Date(a.created).toLocaleDateString();days[k]=(days[k]||0)+1});
+return <><Title sub="A summary of everything you have checked.">Dashboard</Title><div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-5">{[{name:'Files analysed',value:d.length,c:'var(--brand)'},...counts.map(c=>({...c,c:HEX[c.name]}))].map(c=><div key={c.name} className="card !p-5"><div className="text-3xl font-bold logo" style={{color:c.c}}>{c.value}</div><div className="mute text-sm">{c.name==='Files analysed'?c.name:c.name[0]+c.name.slice(1).toLowerCase()}</div></div>)}</div>
+{d.length>0&&<div className="grid md:grid-cols-2 gap-5 mb-5"><div className="card h-72"><R.ResponsiveContainer><R.PieChart><R.Pie data={counts} dataKey="value" innerRadius={60} outerRadius={95} stroke="none">{counts.map(c=><R.Cell key={c.name} fill={HEX[c.name]}/>)}</R.Pie><R.Tooltip/><R.Legend/></R.PieChart></R.ResponsiveContainer></div>
+<div className="card h-72"><R.ResponsiveContainer><R.BarChart data={Object.entries(days).map(([day,files])=>({day,files}))}><R.XAxis dataKey="day" tick={{fill:'#8890a8',fontSize:12}}/><R.YAxis allowDecimals={false} tick={{fill:'#8890a8',fontSize:12}}/><R.Tooltip/><R.Bar dataKey="files" fill="#3B4BFF" radius={[6,6,0,0]}/></R.BarChart></R.ResponsiveContainer></div></div>}
+<div className="card"><h2 className="text-xl font-semibold mb-3">Recent analyses</h2><Table rows={d.slice(0,5)}/></div></>}
+
+function Upload({kind}){const [file,setFile]=useState(),[busy,setBusy]=useState(false),[err,setErr]=useState(''),[over,setOver]=useState(false);
+const accept=kind==='image'?'.jpg,.jpeg,.png,.webp':'.mp4,.mov,.avi';
+const pick=f=>{setFile(f);setErr('')};
+async function run(){setBusy(true);setErr('');const body=new FormData();body.append('file',file);Object.entries(settings()).forEach(([k,v])=>body.append(k,v));
+try{const r=await api('/api/analyze/'+kind,{method:'POST',body});if(location.hash==='#/'+kind)location.hash='/report/'+r.id}catch(e){setErr(e.message)}setBusy(false)}
+return <><Title sub={kind==='image'?'Upload a photo to see how likely it is to be AI-generated.':'Upload a clip. Frames are sampled and scored over time.'}>{kind==='image'?'Image':'Video'} detection</Title>
+<label onDragOver={e=>{e.preventDefault();setOver(true)}} onDragLeave={()=>setOver(false)} onDrop={e=>{e.preventDefault();setOver(false);!busy&&pick(e.dataTransfer.files[0])}}
+className="card flex flex-col items-center gap-3 py-16 cursor-pointer border-2 border-dashed focus-within:ring-2" style={{borderColor:over?'var(--brand)':'var(--line)',background:over?'var(--soft)':'var(--panel)'}}>
+<span className="p-4 rounded-2xl" style={{background:'var(--soft)'}}><I.UploadCloud size={36} color="var(--brand)"/></span><span className="font-semibold">{file?file.name:'Drop a file here or click to choose'}</span><span className="text-sm mute">{accept} · up to {kind==='image'?15:200} MB</span>
+<input type="file" className="sr-only" accept={accept} disabled={busy} onChange={e=>pick(e.target.files[0])}/></label>
+<button className="btn mt-5" disabled={!file||busy} onClick={run}><I.ScanFace size={18}/>{busy?'Analysing…':'Analyse file'}</button>
+{busy&&<div className="mt-4"><div className="h-1.5 rounded-full overflow-hidden" style={{background:'var(--line)'}}><div className="scan h-1.5 w-1/4 rounded-full" style={{background:'var(--brand)'}}/></div><p className="text-sm mute mt-2">The first run downloads the model and can take several minutes.</p></div>}
+{err&&<p role="alert" className="mt-3" style={{color:'var(--bad)'}}>{err}</p>}<Note/></>}
+
+const Explain=({r})=>{const cs=r.calibration?.status||'default',v=r.calibration?.validation||{};
+const why=r.verdict==='FAKE'?`The fake score is at or above the Fake limit (${pct(r.high)}).`:r.verdict==='REAL'?`The fake score is at or below the Real limit (${pct(r.low)}).`:`The score sits between the Real limit (${pct(r.low)}) and the Fake limit (${pct(r.high)}), so no call is made.`;
+const basis=cs==='validated'?`Weights and limits were fitted on labelled data and checked on ${v.n_test} held-out images (false-positive rate ${v.test_fpr==null?'n/a':pct(v.test_fpr)}, false-negative rate ${v.test_fnr==null?'n/a':pct(v.test_fnr)}). That holds only for images like those.`:cs==='trained'?'Weights were trained on images you labelled, but they have not been independently validated.':'These weights and limits are defaults that have not been validated on labelled data. The percentage is a model score, not a measured probability that the image is fake.';
+return <div className="mute max-w-md space-y-2"><p>Fake probability <b style={{color:'var(--ink)'}}>{pct(r.fake_probability)}</b> · Real probability <b style={{color:'var(--ink)'}}>{pct(r.real_probability??1-r.fake_probability)}</b>. {why}</p>{r.note&&<p>{r.note}</p>}<p className="text-sm">{basis}</p></div>}
+
+function Teach({r}){const [lab,setLab]=useState(r.label),[msg,setMsg]=useState('');
+const mark=v=>api('/api/analyses/'+r.id+'/label?label='+v,{method:'POST'}).then(()=>{setLab(v);setMsg('Saved. Add a few more, then press "Train" in Settings.')}).catch(e=>setMsg(e.message));
+return <section className="card mb-5 flex flex-wrap items-center gap-3"><div className="flex-1 min-w-[220px]"><b>Do you know the real answer?</b><p className="text-sm mute">Tell DeepShield what this image really is. It uses your answers to learn which models to trust.</p></div>
+<button className={lab==='real'?'btn':'ghost'} onClick={()=>mark('real')}>It is real</button><button className={lab==='fake'?'btn':'ghost'} onClick={()=>mark('fake')}>It is fake</button>{msg&&<p role="status" className="w-full text-sm mute">{msg}</p>}</section>}
+
+function Train(){const s=useApi('/api/train/status');const [busy,setBusy]=useState(false),[res,setRes]=useState(),[err,setErr]=useState('');
+const go=async()=>{setBusy(true);setErr('');setRes();try{setRes(await api('/api/train',{method:'POST'}));s.load()}catch(e){setErr(e.message)}setBusy(false)};
+const d=s.data;return <div className="card max-w-xl mt-5"><h2 className="text-lg font-semibold mb-1">Teach DeepShield</h2>
+<p className="mute text-sm mb-3">On a report page, press “It is real” or “It is fake” for images you are sure about. With at least 5 of each, training learns which models to trust on your kind of images.</p>
+{d&&<p className="mb-3">Labelled so far: <b>{d.real}</b> real, <b>{d.fake}</b> fake · {d.trained?'a trained profile is active':'no trained profile yet'}</p>}
+<button className="btn" disabled={busy||!d||d.real<5||d.fake<5} onClick={go}>{busy?'Training… this can take a few minutes':'Train'}</button>
+{err&&<p role="alert" className="mt-3" style={{color:'var(--bad)'}}>{err}</p>}
+{res&&<div className="mt-4 text-sm space-y-1"><p><b>Done.</b> On images it had not seen (leave-one-out): real→real {(res.loo_real_ok*100).toFixed(0)}%, fake→fake {(res.loo_fake_ok*100).toFixed(0)}%.</p>{Object.entries(res.weights).map(([k,v])=><p key={k} className="mute">{k.split('/').pop()}: weight {v.toFixed(2)}</p>)}{(res.n_real+res.n_fake)<30&&<p className="mute">With fewer than 30 images these numbers are rough: label more for a trustworthy result.</p>}</div>}</div>}
+
+function Report({id}){const s=useApi('/api/analyses/'+id);const r=s.data;if(!r)return <State s={s}/>;
+const T=TONE[r.verdict]||TONE.INCONCLUSIVE;
+return <><div className="flex flex-wrap gap-2 items-center justify-between mb-5"><div className="mute text-sm"><a href={'#/'+r.kind} className="hover:underline">{r.kind==='video'?'Video':'Image'}</a> / <b style={{color:'var(--ink)'}}>Analysis report</b></div><a className="ghost" href={'#/'+r.kind}><I.Plus size={16}/>New analysis</a></div>
+<section className="card grid md:grid-cols-[1fr_minmax(260px,400px)] gap-8 items-center !p-7 mb-5"><div><Badge v={r.verdict} full/><h1 className="text-5xl md:text-6xl font-bold leading-none mt-4 mb-3" style={{color:`var(--${T[0]})`}}>{r.verdict==='INCONCLUSIVE'?'Unclear':r.verdict[0]+r.verdict.slice(1).toLowerCase()}</h1>
+<Explain r={r}/>
+<div className="flex gap-3 flex-wrap mt-6"><a className="btn" href={API+'/api/analyses/'+id+'/pdf'}><I.Download size={17}/>Download PDF</a><a className="ghost" href={API+'/api/analyses/'+id+'/file'}>Download original file</a></div></div>
+<Meter p={r.fake_probability} low={r.low} high={r.high}/></section>
+<Teach key={r.id} r={r}/><div className="grid lg:grid-cols-[1.15fr_1fr] gap-5">
+{r.preview&&<figure className="card"><div className="flex justify-between items-center mb-4"><h2 className="text-lg font-semibold">Analysed image</h2><span className="chip">{(r.size/1024).toFixed(1)} KB</span></div><img className="rounded-xl w-full" src={r.preview} alt="Analysed image"/></figure>}
+<div className="flex flex-col gap-5"><section className="card"><h2 className="text-lg font-semibold mb-4">Influence map</h2>{r.heatmap?<><img className="rounded-xl w-full" src={r.heatmap} alt="Influence map"/><p className="text-sm mute mt-3">Red areas raised the fake score most when visible. This is not proof of editing.</p></>:
+<div className="flex gap-3 p-4 rounded-xl" style={{background:'var(--bg)'}}><I.CheckCircle2 className="shrink-0" color="var(--brand)"/><div><b>Nothing stood out</b><p className="mute text-sm">The score was low or no single area was flagged. Maps appear only when part of an image looks suspicious.</p></div></div>}</section>
+<section className="card"><h2 className="text-lg font-semibold mb-4">Details</h2><dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-3 text-sm">{[['File',r.name],['Size',(r.size/1024).toFixed(1)+' KB'],['Analysed',new Date(r.created).toLocaleString()],['Model',r.model],['Thresholds',pct(r.low)+' real · '+pct(r.high)+' fake'],...(r.duration?[['Duration',r.duration+' s']]:[]),...(r.elapsed_s!==undefined?[['Status','Completed in '+r.elapsed_s+' s'],['Models used',r.models_used+' of '+r.models_configured]]:[]),...(r.faces!==undefined?[['Faces found',r.faces]]:[]),...(r.video_stats?[['Frames analysed',r.video_stats.frames],['Median frame score',pct(r.video_stats.median)],['Frames flagged fake',pct(r.video_stats.flagged_fraction)],['Longest fake stretch',r.video_stats.longest_run+' frames'+(r.video_stats.suspicious_span?' ('+r.video_stats.suspicious_span[0]+'s to '+r.video_stats.suspicious_span[1]+'s)':'')],['Score jitter',r.video_stats.jitter.toFixed(2)]]:[])].map(([k,v])=><React.Fragment key={k}><dt className="mute">{k}</dt><dd className="text-right font-medium break-all">{v}</dd></React.Fragment>)}</dl></section>
+{r.models&&<section className="card"><h2 className="text-lg font-semibold mb-1">Model votes{r.frames?' (middle frame)':''}</h2><p className="text-sm mute mb-4">Each model scores on its own. Without calibration only the whole-image models decide the verdict; with calibration each model is weighted by how well it did on labelled data.</p><div className="space-y-3">{r.models.map(d=><div key={d.model}><div className="flex justify-between text-sm"><span className="break-all">{d.model.split('/').pop()} <span className="mute">· {d.kind==='face'?(d.faces?d.faces+' face'+(d.faces>1?'s':''):'whole image'):'whole image'}</span></span><b style={{color:d.score>=r.high?'var(--bad)':d.score<=r.low?'var(--ok)':'var(--warn)'}}>{pct(d.score)}</b></div><div className="h-1.5 rounded-full mt-1" style={{background:'var(--line)'}}><div className="h-1.5 rounded-full" style={{width:d.score*100+'%',background:d.score>=r.high?'var(--bad)':d.score<=r.low?'var(--ok)':'var(--warn)'}}/></div></div>)}</div></section>}</div></div>
+{r.frames&&<><div className="card h-72 mt-5"><R.ResponsiveContainer><R.LineChart data={r.frames}><R.XAxis dataKey="time" unit="s" tick={{fill:'#8890a8',fontSize:12}}/><R.YAxis domain={[0,1]} tick={{fill:'#8890a8',fontSize:12}}/><R.Tooltip/><R.ReferenceLine y={r.high} stroke="#D92D4A" strokeDasharray="4 4"/><R.Line dataKey="fake_probability" name="Fake score" stroke="#3B4BFF" strokeWidth={2.5} dot={false}/></R.LineChart></R.ResponsiveContainer></div>
+<p className="my-4">Suspicious timestamps: <b>{r.frames.filter(f=>f.fake_probability>=r.high).map(f=>f.time+'s').join(', ')||'none'}</b></p>
+<div className="grid grid-cols-2 md:grid-cols-6 gap-3">{r.frames.map(f=><figure key={f.time} className="card !p-2 !rounded-xl text-sm"><img className="rounded-lg mb-1" src={f.preview} alt={'Frame at '+f.time+' seconds'}/>{f.time}s · {pct(f.fake_probability)}</figure>)}</div></>}<Note/></>}
+
+function History(){const s=useApi('/api/analyses');const [ask,setAsk]=useState(),[q,setQ]=useState(''),[only,setOnly]=useState(''),[err,setErr]=useState('');if(!s.data)return <State s={s}/>;
+const rows=s.data.filter(a=>a.name.toLowerCase().includes(q.toLowerCase())&&(!only||a.verdict===only));
+return <><Title sub="Every file you have checked, newest first.">History</Title>{ask&&<div className="card mb-4 flex flex-wrap items-center gap-3">Delete “{ask.name}”? <button className="btn" onClick={()=>api('/api/analyses/'+ask.id,{method:'DELETE'}).then(()=>{setAsk();setErr('');s.load()}).catch(e=>setErr(e.message))}>Delete record</button><button className="ghost" onClick={()=>setAsk()}>Keep it</button></div>}{err&&<p role="alert" className="mb-3" style={{color:'var(--bad)'}}>{err}</p>}
+<div className="flex flex-wrap gap-3 mb-4 items-center"><input aria-label="Search file name" placeholder="Search file name" value={q} onChange={e=>setQ(e.target.value)} className="field !mt-0 !w-60"/>
+<select aria-label="Filter by result" value={only} onChange={e=>setOnly(e.target.value)} className="field !mt-0 !w-44"><option value="">All results</option>{Object.keys(HEX).map(k=><option key={k}>{k}</option>)}</select>
+<a className="ghost ml-auto" href={API+'/api/export.csv'}><I.Download size={16}/>Export CSV</a></div>
+<div className="card">{s.data.length&&!rows.length?<p className="mute">No records match. Clear the search or filter.</p>:<Table rows={rows} onDelete={setAsk}/>}</div></>}
+
+function Settings(){const [v,set]=useState(()=>({low:0.35,high:0.65,...settings()})),[msg,setMsg]=useState('');const h=useApi('/api/health');
+const save=()=>{if(!(v.low>0&&v.low<v.high&&v.high<1&&v.frames>=4&&v.frames<=48))return setMsg('Use 0 < real limit < fake limit < 1, and 4–48 frames.');localStorage.ds=JSON.stringify(v);setMsg('Settings saved')};
+return <><Title sub="Decide where a score becomes Real or Fake.">Settings</Title><div className="card max-w-md space-y-4">{[['low','Real if fake score is at or below',0.05],['high','Fake if fake score is at or above',0.05],['frames','Frames sampled per video',1]].map(([k,l,step])=><label key={k} className="block font-medium">{l}<input type="number" step={step} value={v[k]} onChange={e=>set({...v,[k]:+e.target.value})} className="field"/></label>)}
+<button className="btn" onClick={save}>Save custom limits</button> <button className="ghost" onClick={()=>{localStorage.ds=JSON.stringify({frames:v.frames});set({...v,low:0.35,high:0.65});setMsg('Custom limits cleared. The backend will use the limits it picked on validation data, or 35% / 65% if there are none.')}}>Use validated limits</button><p role="status" className="text-sm mute">{msg}</p><p className="text-sm mute break-all">{h.data?'Model: '+h.data.model+(h.data.loaded?' (loaded)':' (loads on first analysis)'):h.error||'Checking…'}</p>{h.data?.calibration&&<p className="text-sm mute">Calibration: {({validated:'validated on held-out data',trained:'trained on your labelled images, not independently validated',default:'default weights and limits, not validated'})[h.data.calibration.status]}. {h.data.calibration.detail}</p>}</div><Train/></>}
+
+const About=()=><><Title>About DeepShield</Title><div className="card max-w-2xl space-y-3"><p>DeepShield scores the whole image, whatever it shows, with a pretrained classifier of AI-generated images. Videos are sampled evenly and the frame scores are averaged.</p><p>It does not analyse audio, lip sync or motion between frames. It can miss newer generators or small local edits, and may flag heavily edited real photos. Compression, screenshots and low resolution affect results.</p><p>No accuracy figure is claimed: test it on your own labelled files. Originals are saved in the saved_files folder and results in deepshield.db until you delete them.</p></div><Note/></>;
+
+const NAV=[['','Home','Shield'],['dashboard','Dashboard','LayoutDashboard'],['image','Image','Image'],['video','Video','Video'],['history','History','History'],['settings','Settings','Settings'],['about','About','Info']];
+function App(){const [hash,setHash]=useState(location.hash);const [dark,setDark]=useState(()=>{const t=localStorage.dsTheme;return t?t==='dark':matchMedia('(prefers-color-scheme: dark)').matches});
+useEffect(()=>{const f=()=>setHash(location.hash);addEventListener('hashchange',f);return()=>removeEventListener('hashchange',f)},[]);
+useEffect(()=>{document.documentElement.setAttribute('data-theme',dark?'dark':'light')},[dark]);
+const [page='',id]=hash.slice(2).split('/');
+const pages={'':<Landing/>,dashboard:<Dashboard/>,image:<Upload key="i" kind="image"/>,video:<Upload key="v" kind="video"/>,history:<History/>,report:<Report id={id}/>,settings:<Settings/>,about:<About/>};
+const cur=page==='report'?'image':page;
+return <div className="max-w-7xl mx-auto p-4 md:p-6 md:flex md:gap-6 md:items-start"><nav aria-label="Main" className="card !p-3 flex flex-wrap gap-1 items-center mb-6 md:flex-col md:items-stretch md:w-56 md:shrink-0 md:sticky md:top-6">
+<a href="#/" className="logo mr-auto flex items-center gap-2 text-xl font-bold md:px-3 md:py-3"><span className="w-8 h-8 rounded-lg grid place-items-center text-white" style={{background:'var(--brand)'}}><I.Shield size={17}/></span>DeepShield</a>
+{NAV.map(([p,l,icon])=>{const C=I[icon];return <a key={p} href={'#/'+p} aria-current={cur===p?'page':undefined} className={'navlink '+(cur===p?'on':'')}><C size={18}/>{l}</a>})}
+<button className="navlink md:mt-3 md:border-t md:rounded-none md:pt-4" style={{borderColor:'var(--line)'}} onClick={()=>{localStorage.dsTheme=dark?'light':'dark';setDark(!dark)}}>{dark?<I.Sun size={18}/>:<I.Moon size={18}/>}{dark?'Light mode':'Dark mode'}</button></nav>
+<main className="flex-1 min-w-0">{pages[page]||<Landing/>}</main></div>}
+ReactDOM.createRoot(document.getElementById('root')).render(<App/>);
+</script></body></html>
